@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.flower.mapper.OrderMapper">
+
+    <resultMap id="OrderWithDetails" type="com.flower.entity.Order">
+        <id property="id" column="id"/>
+        <result property="orderNo" column="order_no"/>
+        <result property="customerId" column="customer_id"/>
+        <result property="totalAmount" column="total_amount"/>
+        <result property="status" column="status"/>
+        <result property="remark" column="remark"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="customerName" column="customer_name"/>
+        <result property="customerPhone" column="customer_phone"/>
+        <result property="createdByName" column="created_by_name"/>
+        <collection property="items" ofType="com.flower.entity.OrderItem">
+            <id property="id" column="item_id"/>
+            <result property="orderId" column="item_order_id"/>
+            <result property="flowerId" column="item_flower_id"/>
+            <result property="flowerName" column="item_flower_name"/>
+            <result property="price" column="item_price"/>
+            <result property="quantity" column="item_quantity"/>
+            <result property="subtotal" column="item_subtotal"/>
+        </collection>
+    </resultMap>
+
+    <select id="selectPageWithDetails" resultType="com.flower.entity.Order">
+        SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, u.nickname AS created_by_name
+        FROM orders o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        LEFT JOIN users u ON o.created_by = u.id
+        <where>
+            <if test="orderNo != null and orderNo != ''">
+                AND o.order_no LIKE CONCAT('%', #{orderNo}, '%')
+            </if>
+            <if test="status != null and status != ''">
+                AND o.status = #{status}
+            </if>
+            <if test="customerId != null">
+                AND o.customer_id = #{customerId}
+            </if>
+        </where>
+        ORDER BY o.created_at DESC
+    </select>
+
+    <select id="selectByIdWithDetails" resultMap="OrderWithDetails">
+        SELECT o.*, c.name AS customer_name, c.phone AS customer_phone, u.nickname AS created_by_name,
+               oi.id AS item_id, oi.order_id AS item_order_id, oi.flower_id AS item_flower_id,
+               oi.flower_name AS item_flower_name, oi.price AS item_price,
+               oi.quantity AS item_quantity, oi.subtotal AS item_subtotal
+        FROM orders o
+        LEFT JOIN customers c ON o.customer_id = c.id
+        LEFT JOIN users u ON o.created_by = u.id
+        LEFT JOIN order_items oi ON o.id = oi.order_id
+        WHERE o.id = #{id}
+    </select>
+
+    <select id="selectMonthlySales" resultType="java.util.Map">
+        SELECT DATE_FORMAT(created_at, '%Y-%m') AS month,
+               COUNT(*) AS order_count,
+               COALESCE(SUM(total_amount), 0) AS total_sales
+        FROM orders
+        WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH) AND status != 'CANCELLED'
+        GROUP BY DATE_FORMAT(created_at, '%Y-%m')
+        ORDER BY month
+    </select>
+
+    <select id="selectCategorySales" resultType="java.util.Map">
+        SELECT fc.name AS category_name, COALESCE(SUM(oi.subtotal), 0) AS total_sales
+        FROM order_items oi
+        JOIN orders o ON oi.order_id = o.id
+        JOIN flowers f ON oi.flower_id = f.id
+        JOIN flower_categories fc ON f.category_id = fc.id
+        WHERE o.status != 'CANCELLED'
+        GROUP BY fc.name
+        ORDER BY total_sales DESC
+    </select>
+
+    <select id="selectTodayStats" resultType="java.util.Map">
+        SELECT COUNT(*) AS today_orders,
+               COALESCE(SUM(total_amount), 0) AS today_sales
+        FROM orders
+        WHERE DATE(created_at) = CURDATE() AND status != 'CANCELLED'
+    </select>
+
+</mapper>
